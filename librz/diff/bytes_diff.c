@@ -5,7 +5,7 @@
 #include <blake3.h>
 
 #define DIFF_BYTES_CHUNK_HASHSIZE (BLAKE3_BLOCK_LEN)
-#define DIFF_BYTES_CHUNK_SIZE     (BLAKE3_CHUNK_LEN)
+#define DIFF_BYTES_CHUNK_SIZE     (16)
 #define DIFF_BYTES_CHUNK_HEXLEN   (DIFF_BYTES_CHUNK_SIZE << 1)
 
 /* Helpers for handling bytes */
