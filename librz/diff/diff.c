@@ -200,16 +200,26 @@ RZ_API RZ_OWN RzDiff *rz_diff_bytes_new(RZ_BORROW const ut8 *a, ut32 a_size, RZ_
 		return NULL;
 	}
 
+	RzVector *a_chunks = hash_bytes_blocks(a, a_size);
+	RzVector *b_chunks = hash_bytes_blocks(b, b_size);
+	if (!a_chunks || !b_chunks) {
+		rz_vector_free(a_chunks);
+		rz_vector_free(b_chunks);
+		free(diff);
+		return NULL;
+	}
+
 	diff->methods = methods_bytes;
+
 	if (ignore) {
 		diff->methods.ignore = (RzDiffMethodIgnore)ignore;
 	}
 
-	if (!set_a(diff, a, a_size)) {
+	if (!set_a(diff, a_chunks, rz_vector_len(a_chunks))) {
 		rz_diff_free(diff);
 		return NULL;
 	}
-	if (!set_b(diff, b, b_size)) {
+	if (!set_b(diff, b_chunks, rz_vector_len(b_chunks))) {
 		rz_diff_free(diff);
 		return NULL;
 	}

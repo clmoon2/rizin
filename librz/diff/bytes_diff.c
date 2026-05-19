@@ -1,31 +1,70 @@
-// SPDX-FileCopyrightText: 2021 RizinOrg <info@rizin.re>
-// SPDX-FileCopyrightText: 2021 deroad <wargio@libero.it>
+// SPDX-FileCopyrightText: 2021-2026 RizinOrg <info@rizin.re>
+// SPDX-FileCopyrightText: 2021-2026 deroad <deroad@kumo.xn--q9jyb4c>
 // SPDX-License-Identifier: LGPL-3.0-only
+
+#define DIFF_BYTES_CHUNK_SIZE   16
+#define DIFF_BYTES_CHUNK_HEXLEN (DIFF_BYTES_CHUNK_SIZE << 1)
 
 /* Helpers for handling bytes */
 #define DIFF_IS_BYTES_METHOD(x) (x.elem_at == methods_bytes.elem_at)
 
-static const void *byte_elem_at(const ut8 *array, ut32 index) {
-	return &array[index];
+typedef struct byte_chunk_t {
+	const ut8 *bytes;
+	int n_bytes;
+} ByteChunk;
+
+static RzVector /*<ByteChunk>*/ *hash_bytes_blocks(const ut8 *buffer, size_t size) {
+	RzVector *chunks = rz_vector_new(sizeof(ByteChunk), NULL, NULL);
+	for (size_t i = 0; i < size; i += DIFF_BYTES_CHUNK_SIZE) {
+		size_t chunk_size = DIFF_BYTES_CHUNK_SIZE;
+		if (i + DIFF_BYTES_CHUNK_SIZE > size) {
+			chunk_size = size - i;
+		}
+
+		ByteChunk *bchunk = rz_vector_push(chunks, NULL);
+		if (!bchunk) {
+			rz_vector_free(chunks);
+			return NULL;
+		}
+
+		bchunk->bytes = &buffer[i];
+		bchunk->n_bytes = chunk_size;
+	}
+
+	return chunks;
 }
 
-static int byte_compare(const ut8 *a_elem, const ut8 *b_elem) {
-	return ((int)b_elem[0]) - ((int)a_elem[0]);
+static const void *byte_chunk_elem_at(const RzVector /*<ByteChunk>*/ *array, ut32 index) {
+	return rz_vector_index_ptr(array, index);
 }
 
-static ut32 byte_hash(const char *elem) {
-	return elem[0];
+static int byte_chunk_compare(const ByteChunk *a_elem, const ByteChunk *b_elem) {
+	if (b_elem->n_bytes != a_elem->n_bytes) {
+		return b_elem->n_bytes - a_elem->n_bytes;
+	}
+	return memcmp(b_elem->bytes, a_elem->bytes, a_elem->n_bytes);
 }
 
-static void byte_stringify(const ut8 *a_elem, RzStrBuf *sb) {
-	rz_strbuf_setf(sb, "%02x", *a_elem);
+static ut32 byte_chunk_hash(const ByteChunk *chunk) {
+	return rz_diff_hash_data(chunk->bytes, chunk->n_bytes);
+}
+
+static void byte_chunk_stringify(const ByteChunk *chunk, RzStrBuf *sb) {
+	char buf[DIFF_BYTES_CHUNK_HEXLEN + 1];
+	rz_hex_bin2str(chunk->bytes, chunk->n_bytes, buf);
+	buf[DIFF_BYTES_CHUNK_HEXLEN] = 0;
+	rz_strbuf_set(sb, buf);
+}
+
+static void byte_chunk_free(RzVector /*<ByteChunk>*/ *array) {
+	rz_vector_free(array);
 }
 
 static const MethodsInternal methods_bytes = {
-	.elem_at /*  */ = (RzDiffMethodElemAt)byte_elem_at,
-	.elem_hash /**/ = (RzDiffMethodElemHash)byte_hash,
-	.compare /*  */ = (RzDiffMethodCompare)byte_compare,
-	.stringify /**/ = (RzDiffMethodStringify)byte_stringify,
+	.elem_at /*  */ = (RzDiffMethodElemAt)byte_chunk_elem_at,
+	.elem_hash /**/ = (RzDiffMethodElemHash)byte_chunk_hash,
+	.compare /*  */ = (RzDiffMethodCompare)byte_chunk_compare,
+	.stringify /**/ = (RzDiffMethodStringify)byte_chunk_stringify,
 	.ignore /*   */ = fake_ignore,
-	.free /*     */ = NULL,
+	.free /*     */ = (RzDiffMethodFree)byte_chunk_free,
 };
