@@ -2,18 +2,23 @@
 // SPDX-FileCopyrightText: 2021-2026 deroad <deroad@kumo.xn--q9jyb4c>
 // SPDX-License-Identifier: LGPL-3.0-only
 
-#define DIFF_BYTES_CHUNK_SIZE   16
-#define DIFF_BYTES_CHUNK_HEXLEN (DIFF_BYTES_CHUNK_SIZE << 1)
+#include <blake3.h>
+
+#define DIFF_BYTES_CHUNK_HASHSIZE (BLAKE3_BLOCK_LEN)
+#define DIFF_BYTES_CHUNK_SIZE     (BLAKE3_CHUNK_LEN)
+#define DIFF_BYTES_CHUNK_HEXLEN   (DIFF_BYTES_CHUNK_SIZE << 1)
 
 /* Helpers for handling bytes */
 #define DIFF_IS_BYTES_METHOD(x) (x.elem_at == methods_bytes.elem_at)
 
 typedef struct byte_chunk_t {
+	ut8 hash[DIFF_BYTES_CHUNK_HASHSIZE];
 	const ut8 *bytes;
-	int n_bytes;
+	ut32 n_bytes;
 } ByteChunk;
 
 static RzVector /*<ByteChunk>*/ *hash_bytes_blocks(const ut8 *buffer, size_t size) {
+	blake3_hasher context;
 	RzVector *chunks = rz_vector_new(sizeof(ByteChunk), NULL, NULL);
 	for (size_t i = 0; i < size; i += DIFF_BYTES_CHUNK_SIZE) {
 		size_t chunk_size = DIFF_BYTES_CHUNK_SIZE;
@@ -29,6 +34,11 @@ static RzVector /*<ByteChunk>*/ *hash_bytes_blocks(const ut8 *buffer, size_t siz
 
 		bchunk->bytes = &buffer[i];
 		bchunk->n_bytes = chunk_size;
+
+		memset(&context, 0, sizeof(blake3_hasher));
+		blake3_hasher_init(&context);
+		blake3_hasher_update(&context, bchunk->bytes, chunk_size);
+		blake3_hasher_finalize(&context, bchunk->hash, DIFF_BYTES_CHUNK_HASHSIZE);
 	}
 
 	return chunks;
@@ -39,14 +49,11 @@ static const void *byte_chunk_elem_at(const RzVector /*<ByteChunk>*/ *array, ut3
 }
 
 static int byte_chunk_compare(const ByteChunk *a_elem, const ByteChunk *b_elem) {
-	if (b_elem->n_bytes != a_elem->n_bytes) {
-		return b_elem->n_bytes - a_elem->n_bytes;
-	}
-	return memcmp(b_elem->bytes, a_elem->bytes, a_elem->n_bytes);
+	return memcmp(b_elem->hash, a_elem->hash, sizeof(a_elem->hash));
 }
 
 static ut32 byte_chunk_hash(const ByteChunk *chunk) {
-	return rz_diff_hash_data(chunk->bytes, chunk->n_bytes);
+	return rz_diff_hash_data(chunk->hash, sizeof(chunk->hash));
 }
 
 static void byte_chunk_stringify(const ByteChunk *chunk, RzStrBuf *sb) {

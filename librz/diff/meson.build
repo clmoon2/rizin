@@ -3,7 +3,7 @@ rz_diff_sources = [
   'distance.c'
 ]
 
-dependencies = [rz_util_dep]
+dependencies = [rz_util_dep, blake3_dep]
 
 rz_diff = library('rz_diff', rz_diff_sources,
   include_directories: [platform_inc],
